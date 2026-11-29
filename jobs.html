@@ -148,7 +148,7 @@ textarea.field{min-height:70px;resize:vertical}
   <div class="st"><div class="sn" id="sHours">0 / 0</div><div class="sl">Actual / book hours</div></div>
   <div class="st"><div class="sn g" id="sMade">$0</div><div class="sl">Profit</div></div>
 </div>
-<div class="subline" id="sSub">Billed $0 · Parts &amp; supplies $0</div>
+<div class="subline" id="sSub">Billed $0 · Parts billed $0 · Parts cost $0</div>
 
 <div class="ftabs" id="tabs">
   <button class="ft on" data-f="all">All</button>
@@ -204,11 +204,15 @@ textarea.field{min-height:70px;resize:vertical}
     </div>
     <div class="g2">
       <div><label for="fRate">Rate per hour ($)</label><input class="field" id="fRate" type="number" inputmode="decimal" step="1" min="0" placeholder="0"></div>
-      <div><label for="fTools">Parts &amp; supplies ($)</label><input class="field" id="fTools" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>
+      <div></div>
+    </div>
+    <div class="g2">
+      <div><label for="fTools">Parts billed ($)</label><input class="field" id="fTools" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>
+      <div><label for="fCost">Parts actual cost ($)</label><input class="field" id="fCost" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>
     </div>
     <label for="fTotal">Total billed ($)</label>
     <input class="field" id="fTotal" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0">
-    <div class="small" id="fAuto">Fills in by itself (book hours × rate + parts &amp; supplies). You can change it.</div>
+    <div class="small" id="fAuto">Fills in by itself (book hours × rate + parts billed). You can change it.</div>
     <div class="calc"><div><div class="l">Labor</div><div id="cLabor" style="font-weight:600">$0</div></div><div style="text-align:right"><div class="l">Total</div><div class="p" id="cTotal">$0</div></div></div>
     <div class="btns">
       <button class="btn" id="cancelBtn">Cancel</button>
@@ -396,6 +400,9 @@ function niceDate(s){ if(!s) return 'No date'; var p=s.split('-'); return MONTHS
 var TC={chainsaw:'#ff5a1f',saw:'#ff5a1f',blower:'#0ea5e9',trimmer:'#22c55e','hedge trimmer':'#84cc16',mower:'#16a34a',edger:'#14b8a6','pressure washer':'#3b82f6',generator:'#eab308',pump:'#06b6d4',tiller:'#a16207'};
 var PAL=['#ec4899','#8b5cf6','#f59e0b','#06b6d4','#ef4444','#10b981'];
 function typeColor(t){ t=(t||'').toLowerCase().trim(); if(!t) return '#ff5a1f'; if(TC[t]) return TC[t]; var n=0; for(var i=0;i<t.length;i++) n+=t.charCodeAt(i); return PAL[n%PAL.length]; }
+// What the parts really cost Andy. Older jobs don't have it, so use parts billed.
+function partsCost(j){ return (j.partsCost!==undefined && j.partsCost!==null && j.partsCost!=='') ? num(j.partsCost) : num(j.tools); }
+function profitOf(j){ return num(j.total) - partsCost(j); }
 function machine(j){ return [j.brand,j.type,j.model].filter(Boolean).join(' '); }
 
 function setSync(cls, txt){ $('sync').className = 'sync' + (cls?' '+cls:''); $('sync').textContent = txt; }
@@ -453,7 +460,7 @@ function card(j, words){
     return '<div class="rowb'+(isOpen?' open':'')+'" style="--tc:'+c+'">'+
       '<button class="rb" data-row="'+j.id+'"><div class="dblk"><small>'+mon+'</small><span>'+day+'</span></div>'+
       '<div class="rm"><h3>'+hl(mach,words)+'</h3><p>'+(j.customer?hl(j.customer,words)+' · ':'')+hw+' hr / '+hc+' charged</p></div>'+
-      '<div class="amt">'+money(num(j.total))+(num(j.tools)?'<small>tools '+money(num(j.tools))+'</small>':'')+'</div></button>'+
+      '<div class="amt">'+money(num(j.total))+(num(j.tools)?'<small>parts '+money(num(j.tools))+'</small>':'')+'</div></button>'+
       (isOpen ? '<div class="rdet">'+(j.request?'<div class="req"><b>Asked:</b> '+hl(j.request,words)+'</div>':'')+
         (j.done?'<div class="req"><b>Done:</b> '+hl(j.done,words)+'</div>':'')+
         '<button class="item editb" data-id="'+j.id+'">✏️ Edit</button></div>' : '')+
@@ -473,8 +480,8 @@ function card(j, words){
       '<div class="a">'+money(num(j.total))+'</div></div>'+
       (j.request?'<div class="ln"><b>Requested:</b> '+hl(j.request,words)+'</div>':'')+
       (j.done?'<div class="ln"><b>Performed:</b> '+hl(j.done,words)+'</div>':'')+
-      '<div class="pills"><span class="pl">📘 '+hc+' book hr</span><span class="pl">⏱ '+hw+' actual hr</span>'+(num(j.tools)?'<span class="pl">🔧 Parts '+money(num(j.tools))+'</span>':'')+
-      '<span class="pl prof">Profit '+money(num(j.total)-num(j.tools))+'</span></div></button>';
+      '<div class="pills"><span class="pl">📘 '+hc+' book hr</span><span class="pl">⏱ '+hw+' actual hr</span>'+(num(j.tools)?'<span class="pl">🔧 Parts billed '+money(num(j.tools))+'</span>':'')+(partsCost(j)?'<span class="pl">🧾 Parts cost '+money(partsCost(j))+'</span>':'')+
+      '<span class="pl prof">Profit '+money(profitOf(j))+'</span></div></button>';
   }
   return '<button class="item" style="--tc:'+c+'" data-id="'+j.id+'"><div class="row1"><div>'+
     (j.type?'<span class="tag">'+hl(j.type,words)+'</span>':'')+
@@ -482,7 +489,7 @@ function card(j, words){
     '<div class="meta">'+hl(niceDate(j.date),words)+(j.customer?' · '+hl(j.customer,words):'')+'</div></div>'+
     '<div class="money"><div class="p">'+money(num(j.total))+'</div>'+
     '<div class="s">'+hw+' hr worked · '+hc+' charged</div>'+
-    (num(j.tools)?'<div class="s">Tools '+money(num(j.tools))+'</div>':'')+'</div></div>'+
+    (num(j.tools)?'<div class="s">Parts '+money(num(j.tools))+'</div>':'')+'</div></div>'+
     (j.request?'<div class="req"><b>Asked:</b> '+hl(j.request,words)+'</div>':'')+
     (j.done?'<div class="req"><b>Done:</b> '+hl(j.done,words)+'</div>':'')+
     '</button>';
@@ -501,13 +508,13 @@ function render(){
   });
   shown.sort(function(a,b){ return (b.date||'').localeCompare(a.date||'') || (b.created||0)-(a.created||0); });
 
-  var tw=0, tc=0, tm=0, tt=0;
-  shown.forEach(function(j){ tw+=num(j.hoursWorked); tc+=num(j.hoursCharged); tm+=num(j.total); tt+=num(j.tools); });
-  var made = tm - tt;
+  var tw=0, tc=0, tm=0, tt=0, tcost=0;
+  shown.forEach(function(j){ tw+=num(j.hoursWorked); tc+=num(j.hoursCharged); tm+=num(j.total); tt+=num(j.tools); tcost+=partsCost(j); });
+  var made = tm - tcost;
   $('sJobs').textContent = shown.length;
   $('sHours').textContent = hrs(tw) + ' / ' + hrs(tc);
   $('sMade').textContent = money(Math.round(made));
-    $('sSub').textContent = 'Billed ' + money(tm) + ' · Parts & supplies ' + money(tt);
+    $('sSub').textContent = 'Billed ' + money(tm) + ' · Parts billed ' + money(tt) + ' · Parts cost ' + money(tcost);
   $('hint').textContent = q ? shown.length + (shown.length===1?' job found':' jobs found') : '';
 
   if(!jobs.length){ $('list').innerHTML = '<div class="empty">No jobs yet.<br>Tap <b>+ Add</b> to log the first one.</div>'; return; }
@@ -595,7 +602,7 @@ function calc(){
   $('cLabor').textContent = money(labor);
   $('cTotal').textContent = money(num($('fTotal').value));
   $('fAuto').textContent = totalTouched && Math.abs(num($('fTotal').value)-auto)>0.009
-    ? 'You changed the total. (The math would be '+money(auto)+'.)' : 'Fills in by itself (book hours × rate + parts & supplies). You can change it.';
+    ? 'You changed the total. (The math would be '+money(auto)+'.)' : 'Fills in by itself (book hours × rate + parts billed). You can change it.';
 }
 ['fHc','fRate','fTools'].forEach(function(id){ $(id).addEventListener('input', calc); });
 $('fTotal').addEventListener('input', function(){ totalTouched = $('fTotal').value !== ''; calc(); });
@@ -623,6 +630,7 @@ function openForm(id){
   $('fHc').value = j && j.hoursCharged!=null ? j.hoursCharged : '';
   $('fRate').value = j ? (j.rate||'') : lastRate();
   $('fTools').value = j && j.tools ? j.tools : '';
+  $('fCost').value = j && j.partsCost ? j.partsCost : '';
   $('fTotal').value = j && j.total ? j.total : '';
   hcTouched = !!j;
   totalTouched = false;
@@ -644,7 +652,7 @@ $('saveBtn').onclick = function(){
     company: $('fCompany').value.trim(), phone: $('fPhone').value.trim(), email: $('fEmail').value.trim(), address: $('fAddr').value.trim(),
     request: $('fReq').value.trim(), done: $('fDone').value.trim(),
     hoursWorked: num($('fHw').value), hoursCharged: num($('fHc').value),
-    rate: num($('fRate').value), tools: num($('fTools').value), total: num($('fTotal').value),
+    rate: num($('fRate').value), tools: num($('fTools').value), partsCost: num($('fCost').value), total: num($('fTotal').value),
     updated: Date.now()
   };
   if(!data.brand && !data.model && !data.request && !data.done && !data.total){ pop('Add a few details first',''); return; }
@@ -666,11 +674,11 @@ $('cfYes').onclick = function(){
 
 // ---------- Export (whatever is showing now) ----------
 $('csvBtn').onclick = function(){
-  var rows = [['Date','Customer','Company','Phone','Email','Address','Brand','Type','Model','Serial #','Machine hours','Work requested','Work performed','Actual hours','Book hours','Rate','Parts & supplies','Total billed','Profit']];
+  var rows = [['Date','Customer','Company','Phone','Email','Address','Brand','Type','Model','Serial #','Machine hours','Work requested','Work performed','Actual hours','Book hours','Rate','Parts billed','Parts actual cost','Total billed','Profit']];
   var q = $('q').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
   jobs.filter(inFilter).filter(function(j){ var h=haystack(j); return words.every(function(w){ return h.indexOf(w.replace(/^\$/,''))>-1; }); })
     .sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); })
-    .forEach(function(j){ rows.push([j.date,j.customer,j.company,j.phone,j.email,j.address,j.brand,j.type,j.model,j.serial,j.machineHours,j.request,j.done,j.hoursWorked,j.hoursCharged,j.rate,j.tools,j.total,num(j.total)-num(j.tools)]); });
+    .forEach(function(j){ rows.push([j.date,j.customer,j.company,j.phone,j.email,j.address,j.brand,j.type,j.model,j.serial,j.machineHours,j.request,j.done,j.hoursWorked,j.hoursCharged,j.rate,j.tools,partsCost(j),j.total,profitOf(j)]); });
   var csv = rows.map(function(r){ return r.map(function(c){ c = String(c==null?'':c); return /[",\n]/.test(c) ? '"'+c.replace(/"/g,'""')+'"' : c; }).join(','); }).join('\n');
   var a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));

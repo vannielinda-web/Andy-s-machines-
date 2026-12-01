@@ -129,6 +129,12 @@ textarea.field{min-height:70px;resize:vertical}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pl{font-size:11px;font-weight:700;padding:3px 8px;border-radius:10px;background:#f1f5f9;color:#475569}
 .cbox{margin-top:12px;border:1.5px solid #fed7aa;background:#fff7ed;border-radius:12px;padding:4px 10px 10px}
 .ctitle{font-size:13px;font-weight:800;color:#c2410c;margin-top:6px}.ctitle span{font-weight:500;color:var(--muted);font-size:11px}
+.dbox{margin-top:12px;border:1.5px solid #c7d2fe;background:#eef2ff;border-radius:12px;padding:4px 10px 10px}
+.dbox .ctitle{color:#4338ca}
+.dchk{display:flex;align-items:center;gap:9px;margin-top:10px;font-size:14px;font-weight:700;color:#991b1b;background:#fff;border:1.5px solid #fecaca;border-radius:10px;padding:10px 11px;cursor:pointer}
+.dchk input{width:20px;height:20px;accent-color:#dc2626;margin:0}
+.decl{display:inline-block;background:#fee2e2;color:#991b1b;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;letter-spacing:.3px}
+.dg{color:#4338ca}
 </style>
 </head>
 <body>
@@ -196,6 +202,15 @@ textarea.field{min-height:70px;resize:vertical}
     </div>
     <label for="fReq">Work requested</label>
     <textarea class="field" id="fReq" placeholder="Won't start, runs rough…"></textarea>
+    <div class="dbox">
+      <div class="ctitle">🔍 Diagnostic <span>(optional)</span></div>
+      <label for="fDiag">Diagnosis (what he found)</label>
+      <textarea class="field" id="fDiag" style="min-height:52px" placeholder="No compression, scored piston…"></textarea>
+      <label for="fDiagFee">Diagnostic fee ($)</label>
+      <input class="field" id="fDiagFee" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0">
+      <label class="dchk"><input type="checkbox" id="fDecl"> Customer declined repair</label>
+      <div class="small" id="fDiagNote">Only used if the customer declines. If the repair is done, the fee is waived and nothing shows on the job list or the invoice.</div>
+    </div>
     <label for="fDone">Work performed</label>
     <textarea class="field" id="fDone" placeholder="Cleaned carb, new fuel line, new plug…"></textarea>
     <div class="g2">
@@ -422,7 +437,7 @@ JOBS.onSnapshot(function(snap){
 function haystack(j){
   var p = (j.date||'').split('-');
   var dateBits = j.date ? [j.date, niceDate(j.date), MONTHS[+p[1]-1], (+p[1])+'/'+(+p[2])+'/'+p[0], (+p[1])+'/'+(+p[2]), p[1]+'/'+p[2]+'/'+p[0]].join(' ') : '';
-  return [dateBits, j.customer, j.company, j.phone, j.email, j.address, j.serial, j.brand, j.type, j.model, j.request, j.done,
+  return [dateBits, j.customer, j.company, j.phone, j.email, j.address, j.serial, j.brand, j.type, j.model, j.request, j.done, j.diag, (j.diag||num(j.diagFee))?'diagnostic diagnosis':'', j.declined?'declined':'',
     'actual '+hrs(num(j.hoursWorked)), 'book '+hrs(num(j.hoursCharged)), 'profit', 'parts supplies',
     money(num(j.total)), num(j.total), money(num(j.tools)), num(j.tools), num(j.rate)].join(' ').toLowerCase();
 }
@@ -451,6 +466,12 @@ var ICONS = {chainsaw:'🪚',saw:'🪚',blower:'💨',trimmer:'🌿','hedge trim
 function icon(t){ return ICONS[(t||'').toLowerCase().trim()] || '🔧'; }
 var DAYS=['SUN','MON','TUE','WED','THU','FRI','SAT'];
 var openRow = null;
+function diagHTML(j, words, cls){
+  // Only shown when the customer declined. If the repair was done, the diagnostic stays hidden.
+  if(!j.declined) return '';
+  var fee = num(j.diagFee) ? ' ('+money(num(j.diagFee))+')' : '';
+  return '<div class="'+cls+'"><b class="dg">Diagnosis'+fee+':</b> '+(j.diag?hl(j.diag,words):'')+'<span class="decl">DECLINED</span></div>';
+}
 function card(j, words){
   var mach = machine(j) || 'Machine not entered', c = typeColor(j.type), p = (j.date||'').split('-');
   var mon = j.date ? MONTHS[+p[1]-1].slice(0,3).toUpperCase() : '—', day = j.date ? +p[2] : '';
@@ -461,7 +482,7 @@ function card(j, words){
       '<button class="rb" data-row="'+j.id+'"><div class="dblk"><small>'+mon+'</small><span>'+day+'</span></div>'+
       '<div class="rm"><h3>'+hl(mach,words)+'</h3><p>'+(j.customer?hl(j.customer,words)+' · ':'')+hw+' hr / '+hc+' charged</p></div>'+
       '<div class="amt">'+money(num(j.total))+(num(j.tools)?'<small>parts '+money(num(j.tools))+'</small>':'')+'</div></button>'+
-      (isOpen ? '<div class="rdet">'+(j.request?'<div class="req"><b>Asked:</b> '+hl(j.request,words)+'</div>':'')+
+      (isOpen ? '<div class="rdet">'+(j.request?'<div class="req"><b>Asked:</b> '+hl(j.request,words)+'</div>':'')+diagHTML(j,words,'req')+
         (j.done?'<div class="req"><b>Done:</b> '+hl(j.done,words)+'</div>':'')+
         '<button class="item editb" data-id="'+j.id+'">✏️ Edit</button></div>' : '')+
       '</div>';
@@ -470,7 +491,7 @@ function card(j, words){
     return '<button class="item tile" style="--tc:'+c+'" data-id="'+j.id+'"><div class="ic">'+icon(j.type)+'</div>'+
       '<h3>'+hl([j.brand,j.model].filter(Boolean).join(' ')||mach,words)+'</h3>'+
       '<p>'+hl(niceDate(j.date).replace(/, \d{4}$/,''),words)+(j.customer?' · '+hl(j.customer,words):'')+'</p>'+
-      (j.request?'<p class="cl">'+hl(j.request,words)+'</p>':'')+
+      (j.request?'<p class="cl">'+hl(j.request,words)+'</p>':'')+(j.declined?'<p><span class="decl">DECLINED</span></p>':'')+
       '<div class="a">'+money(num(j.total))+'</div><p>'+hw+' hr / '+hc+' charged</p></button>';
   }
   if(layout==='D'){
@@ -478,7 +499,7 @@ function card(j, words){
     return '<button class="item ev" style="--tc:'+c+'" data-id="'+j.id+'"><div class="row1"><div>'+
       '<div class="dt">'+dow+(j.customer?' · '+hl(j.customer.toUpperCase(),words):'')+'</div><h3>'+hl(mach,words)+'</h3></div>'+
       '<div class="a">'+money(num(j.total))+'</div></div>'+
-      (j.request?'<div class="ln"><b>Requested:</b> '+hl(j.request,words)+'</div>':'')+
+      (j.request?'<div class="ln"><b>Requested:</b> '+hl(j.request,words)+'</div>':'')+diagHTML(j,words,'ln')+
       (j.done?'<div class="ln"><b>Performed:</b> '+hl(j.done,words)+'</div>':'')+
       '<div class="pills"><span class="pl">📘 '+hc+' book hr</span><span class="pl">⏱ '+hw+' actual hr</span>'+(num(j.tools)?'<span class="pl">🔧 Parts billed '+money(num(j.tools))+'</span>':'')+(partsCost(j)?'<span class="pl">🧾 Parts cost '+money(partsCost(j))+'</span>':'')+
       '<span class="pl prof">Profit '+money(profitOf(j))+'</span></div></button>';
@@ -490,7 +511,7 @@ function card(j, words){
     '<div class="money"><div class="p">'+money(num(j.total))+'</div>'+
     '<div class="s">'+hw+' hr worked · '+hc+' charged</div>'+
     (num(j.tools)?'<div class="s">Parts '+money(num(j.tools))+'</div>':'')+'</div></div>'+
-    (j.request?'<div class="req"><b>Asked:</b> '+hl(j.request,words)+'</div>':'')+
+    (j.request?'<div class="req"><b>Asked:</b> '+hl(j.request,words)+'</div>':'')+diagHTML(j,words,'req')+
     (j.done?'<div class="req"><b>Done:</b> '+hl(j.done,words)+'</div>':'')+
     '</button>';
 }
@@ -595,16 +616,24 @@ $('fCust').addEventListener('change', function(){
   if(!$('fAddr').value) $('fAddr').value = hit.address||'';
 });
 // ---------- Form ----------
+function autoTotal(hc, rate, parts, fee, declined){ return declined ? num(fee) : num(hc)*num(rate) + num(parts); }
 function calc(){
-  var labor = num($('fHc').value) * num($('fRate').value);
-  var auto = labor + num($('fTools').value);
+  var declined = $('fDecl').checked;
+  var labor = declined ? 0 : num($('fHc').value) * num($('fRate').value);
+  var auto = autoTotal($('fHc').value, $('fRate').value, $('fTools').value, $('fDiagFee').value, declined);
   if(!totalTouched) $('fTotal').value = auto ? (Math.round(auto*100)/100) : '';
   $('cLabor').textContent = money(labor);
   $('cTotal').textContent = money(num($('fTotal').value));
   $('fAuto').textContent = totalTouched && Math.abs(num($('fTotal').value)-auto)>0.009
-    ? 'You changed the total. (The math would be '+money(auto)+'.)' : 'Fills in by itself (book hours × rate + parts billed). You can change it.';
+    ? 'You changed the total. (The math would be '+money(auto)+'.)'
+    : (declined ? 'Customer declined: the total is just the diagnostic fee. You can change it.' : 'Fills in by itself (book hours × rate + parts billed). You can change it.');
+  $('cLabor').previousElementSibling.textContent = declined ? 'Diagnostic fee' : 'Labor';
+  if(declined) $('cLabor').textContent = money(num($('fDiagFee').value));
+  $('fDiagNote').textContent = declined ? 'Charged: the customer declined the repair. Work performed, hours and parts can stay empty.'
+    : 'Only used if the customer declines. If the repair is done, the fee is waived and nothing shows on the job list or the invoice.';
 }
-['fHc','fRate','fTools'].forEach(function(id){ $(id).addEventListener('input', calc); });
+['fHc','fRate','fTools','fDiagFee'].forEach(function(id){ $(id).addEventListener('input', calc); });
+$('fDecl').addEventListener('change', calc);
 $('fTotal').addEventListener('input', function(){ totalTouched = $('fTotal').value !== ''; calc(); });
 // Hours worked copies into hours charged until he changes hours charged himself
 var hcTouched = false;
@@ -626,6 +655,9 @@ function openForm(id){
   $('fEmail').value = j ? (j.email||'') : ''; $('fAddr').value = j ? (j.address||'') : '';
   $('fReq').value = j ? (j.request||'') : '';
   $('fDone').value = j ? (j.done||'') : '';
+  $('fDiag').value = j ? (j.diag||'') : '';
+  $('fDiagFee').value = j && j.diagFee ? j.diagFee : '';
+  $('fDecl').checked = !!(j && j.declined);
   $('fHw').value = j && j.hoursWorked!=null ? j.hoursWorked : '';
   $('fHc').value = j && j.hoursCharged!=null ? j.hoursCharged : '';
   $('fRate').value = j ? (j.rate||'') : lastRate();
@@ -634,7 +666,7 @@ function openForm(id){
   $('fTotal').value = j && j.total ? j.total : '';
   hcTouched = !!j;
   totalTouched = false;
-  if(j){ var auto = num(j.hoursCharged)*num(j.rate)+num(j.tools); totalTouched = Math.abs(num(j.total)-auto)>0.009; }
+  if(j){ var auto = autoTotal(j.hoursCharged, j.rate, j.tools, j.diagFee, j.declined); totalTouched = Math.abs(num(j.total)-auto)>0.009; }
   $('delBtn').style.display = j ? 'block' : 'none';
   fillTypes(); calc();
   $('ov').classList.add('show');
@@ -651,11 +683,12 @@ $('saveBtn').onclick = function(){
     serial: $('fSerial').value.trim(), machineHours: $('fMHours').value.trim(),
     company: $('fCompany').value.trim(), phone: $('fPhone').value.trim(), email: $('fEmail').value.trim(), address: $('fAddr').value.trim(),
     request: $('fReq').value.trim(), done: $('fDone').value.trim(),
+    diag: $('fDiag').value.trim(), diagFee: num($('fDiagFee').value), declined: $('fDecl').checked,
     hoursWorked: num($('fHw').value), hoursCharged: num($('fHc').value),
     rate: num($('fRate').value), tools: num($('fTools').value), partsCost: num($('fCost').value), total: num($('fTotal').value),
     updated: Date.now()
   };
-  if(!data.brand && !data.model && !data.request && !data.done && !data.total){ pop('Add a few details first',''); return; }
+  if(!data.brand && !data.model && !data.request && !data.done && !data.diag && !data.total){ pop('Add a few details first',''); return; }
   try { if(data.rate) localStorage.setItem('jobsRate', data.rate); } catch(e){}
   $('sync').className='sync saving'; $('sync').textContent='Saving…';
   var p = editId ? JOBS.doc(editId).set(data,{merge:true}) : JOBS.add(Object.assign({created:Date.now()}, data));
@@ -674,11 +707,11 @@ $('cfYes').onclick = function(){
 
 // ---------- Export (whatever is showing now) ----------
 $('csvBtn').onclick = function(){
-  var rows = [['Date','Customer','Company','Phone','Email','Address','Brand','Type','Model','Serial #','Machine hours','Work requested','Work performed','Actual hours','Book hours','Rate','Parts billed','Parts actual cost','Total billed','Profit']];
+  var rows = [['Date','Customer','Company','Phone','Email','Address','Brand','Type','Model','Serial #','Machine hours','Work requested','Diagnosis','Diagnostic fee','Customer declined','Work performed','Actual hours','Book hours','Rate','Parts billed','Parts actual cost','Total billed','Profit']];
   var q = $('q').value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
   jobs.filter(inFilter).filter(function(j){ var h=haystack(j); return words.every(function(w){ return h.indexOf(w.replace(/^\$/,''))>-1; }); })
     .sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); })
-    .forEach(function(j){ rows.push([j.date,j.customer,j.company,j.phone,j.email,j.address,j.brand,j.type,j.model,j.serial,j.machineHours,j.request,j.done,j.hoursWorked,j.hoursCharged,j.rate,j.tools,partsCost(j),j.total,profitOf(j)]); });
+    .forEach(function(j){ rows.push([j.date,j.customer,j.company,j.phone,j.email,j.address,j.brand,j.type,j.model,j.serial,j.machineHours,j.request,j.diag,j.diagFee||'',j.declined?'Yes':'',j.done,j.hoursWorked,j.hoursCharged,j.rate,j.tools,partsCost(j),j.total,profitOf(j)]); });
   var csv = rows.map(function(r){ return r.map(function(c){ c = String(c==null?'':c); return /[",\n]/.test(c) ? '"'+c.replace(/"/g,'""')+'"' : c; }).join(','); }).join('\n');
   var a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));

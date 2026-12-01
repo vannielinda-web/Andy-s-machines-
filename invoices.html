@@ -72,6 +72,10 @@ textarea.field{min-height:58px;resize:vertical}
 .li .x{border:none;background:#fee2e2;color:#991b1b;border-radius:7px;font-size:12px;font-weight:700;padding:4px 9px}
 .li .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px;align-items:end}
 .li .am{font-weight:800;text-align:right;padding-bottom:9px}
+.li .row.d2{grid-template-columns:1fr 1fr}
+.dchk{display:flex;align-items:center;gap:9px;margin-top:8px;font-size:14px;font-weight:700;color:#991b1b;background:#fff7f7;border:1.5px solid #fecaca;border-radius:10px;padding:9px 11px;cursor:pointer}
+.dchk input{width:20px;height:20px;accent-color:#dc2626;margin:0}
+.li .am.w{color:#64748b;font-weight:700}
 .addrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .mc{border:2px solid #c7d2fe;border-radius:14px;padding:4px 10px 12px;margin-top:12px;background:#f8faff}
 .mc .mh{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
@@ -377,7 +381,9 @@ function fixDesc(d){
   return m ? 'Requested: '+m[2].trim()+'\nPerformed: '+m[1].trim() : (d||'');
 }
 function allItems(inv){ var a=[]; machinesOf(inv).forEach(function(m){ a=a.concat(m.items||[]); }); return a; }
-function itemsSum(list){ var s=0; (list||[]).forEach(function(i){ s+=num(i.qty)*num(i.price); }); return s; }
+// A diagnostic line only costs money when the customer declined the repair. If the repair was done, the fee is waived.
+function itemAmt(i){ return i.kind==='diag' ? (i.declined ? num(i.price) : 0) : num(i.qty)*num(i.price); }
+function itemsSum(list){ var s=0; (list||[]).forEach(function(i){ s+=itemAmt(i); }); return s; }
 function partsTotal(inv){ var s=0; allItems(inv).forEach(function(i){ if(i.kind==='part') s+=num(i.qty)*num(i.price); }); return s; }
 
 // ---------- Data ----------
@@ -480,7 +486,17 @@ $('cName').addEventListener('change',function(){
 // ---------- Editor ----------
 var machines=[], sales=[], jobTarget=0;
 function newMachine(){ return {title:'', serial:'', hours:'', items:[]}; }
+function diagItemHTML(it,i){
+  return '<div class="li" style="--lc:#dc2626" data-i="'+i+'">'+
+    '<div class="top"><span class="k">🔍 Diagnostic</span><button class="x" data-del="'+i+'">Remove</button></div>'+
+    '<textarea class="field" data-f="desc" placeholder="What he found: no compression, scored piston…" style="margin-top:6px;min-height:52px">'+esc(it.desc)+'</textarea>'+
+    '<div class="row d2"><div><label>Diagnostic fee ($)</label><input class="field" data-f="price" type="number" inputmode="decimal" step="0.01" value="'+esc(it.price)+'"></div>'+
+    '<div class="am'+(it.declined?'':' w')+'" data-am>'+(it.declined?m2(num(it.price)):'Waived')+'</div></div>'+
+    '<label class="dchk"><input type="checkbox" data-f="declined"'+(it.declined?' checked':'')+'> Customer declined repair</label>'+
+    '<div class="small" style="margin-top:6px">'+(it.declined?'The fee is charged and the invoice says the customer declined.':'Only shows on the invoice if the customer declined. If the repair was done, the fee is waived and this line is left off.')+'</div></div>';
+}
 function itemHTML(it,i){
+  if(it.kind==='diag') return diagItemHTML(it,i);
   var lab = it.kind==='part';
   return '<div class="li" style="--lc:'+(lab?'#0ea5e9':'#7c3aed')+'" data-i="'+i+'">'+
     '<div class="top"><span class="k">'+(lab?'🔩 Part':'🔧 Labor / service')+'</span><button class="x" data-del="'+i+'">Remove</button></div>'+
@@ -497,7 +513,7 @@ function machineHTML(m,k){
     '<div class="g2"><div><label>Serial #</label><input class="field" data-mf="serial" value="'+esc(m.serial)+'"></div>'+
     '<div><label>Hours / mileage</label><input class="field" data-mf="hours" placeholder="(optional)" value="'+esc(m.hours)+'"></div></div>'+
     '<div class="mitems">'+((m.items||[]).length ? m.items.map(itemHTML).join('') : '<div class="small" style="margin-top:8px">No work yet. Add labor, parts, or a job from Labor Ledger.</div>')+'</div>'+
-    '<div class="addrow"><button class="ab" data-add="labor">+ Labor</button><button class="ab" data-add="part">+ Part</button><button class="ab" data-add="job">+ From Labor Ledger</button></div>'+
+    '<div class="addrow">'+((m.items||[]).some(function(x){return x.kind==='diag';})?'':'<button class="ab" data-add="diag">+ Diagnostic</button>')+'<button class="ab" data-add="labor">+ Labor</button><button class="ab" data-add="part">+ Part</button><button class="ab" data-add="job">+ From Labor Ledger</button></div>'+
     (machines.length>1?'<div class="msub">This machine: <span data-msub>'+m2(itemsSum(m.items))+'</span></div>':'')+
   '</div>';
 }
@@ -526,8 +542,10 @@ $('machines').addEventListener('input',function(e){
   var el=e.target, mc=el.closest('.mc'); if(!mc) return; var m=machines[+mc.dataset.m];
   if(el.dataset.mf){ m[el.dataset.mf]=el.value; return; }
   var box=el.closest('.li'); if(!box||!el.dataset.f) return;
-  var it=m.items[+box.dataset.i]; it[el.dataset.f]=el.value;
-  box.querySelector('[data-am]').textContent=m2(num(it.qty)*num(it.price));
+  var it=m.items[+box.dataset.i];
+  if(el.dataset.f==='declined'){ it.declined=el.checked; drawMachines(); return; }
+  it[el.dataset.f]=el.value;
+  box.querySelector('[data-am]').textContent = it.kind==='diag' && !it.declined ? 'Waived' : m2(itemAmt(it));
   var ms=mc.querySelector('[data-msub]'); if(ms) ms.textContent=m2(itemsSum(m.items));
   calcTotals();
 });
@@ -537,6 +555,7 @@ $('machines').addEventListener('click',function(e){
   var dm=e.target.closest('[data-delm]'); if(dm){ machines.splice(k,1); drawMachines(); return; }
   var a=e.target.closest('[data-add]'); if(!a) return;
   if(a.dataset.add==='labor'){ m.items.push({kind:'labor',desc:'',qty:1,price:biz.rate||''}); drawMachines(); focusLastIn(k); }
+  else if(a.dataset.add==='diag'){ m.items.unshift({kind:'diag',desc:'',qty:1,price:'',declined:false}); drawMachines(); var mc2=$('machines').querySelectorAll('.mc')[k]; if(mc2){ var t2=mc2.querySelector('textarea'); if(t2) t2.focus(); } }
   else if(a.dataset.add==='part'){ m.items.push({kind:'part',desc:'',partNo:'',qty:1,price:''}); drawMachines(); focusLastIn(k); }
   else { jobTarget=k; openJobPicker(); }
 });
@@ -588,7 +607,7 @@ $('edSave').onclick=function(){
     client:{name:$('cName').value.trim(), company:$('cCompany').value.trim(), phone:$('cPhone').value.trim(), email:$('cEmail').value.trim(), address:$('cAddr').value.trim()},
     issueDate:$('dIssue').value, serviceDate:$('dService').value,
     machines: machines.map(function(m){ return {title:(m.title||'').trim(), serial:(m.serial||'').trim(), hours:(m.hours||'').trim(),
-      items:(m.items||[]).filter(function(i){ return (i.desc||'').trim() || num(i.qty)*num(i.price); }).map(function(i){ return {kind:i.kind, desc:(i.desc||'').trim(), partNo:(i.partNo||'').trim(), qty:num(i.qty), price:num(i.price)}; })}; })
+      items:(m.items||[]).filter(function(i){ return i.kind==='diag' ? !!i.declined : ((i.desc||'').trim() || num(i.qty)*num(i.price)); }).map(function(i){ var o={kind:i.kind, desc:(i.desc||'').trim(), partNo:(i.partNo||'').trim(), qty:num(i.qty), price:num(i.price)}; if(i.kind==='diag'){ o.qty=1; o.declined=!!i.declined; } return o; })}; })
       .filter(function(m){ return m.title || m.serial || m.items.length; }),
     sales: sales.map(function(s){ return {name:(s.name||'').trim(), brand:(s.brand||'').trim(), model:(s.model||'').trim(), serial:(s.serial||'').trim(), desc:(s.desc||'').trim(), price:num(s.price)}; })
       .filter(function(s){ return s.name||s.brand||s.model||s.serial||s.desc||s.price; }),
@@ -638,15 +657,26 @@ $('jobList').onclick=function(e){
   // Requested first, then the work Andy performed, on separate lines
   var req=(j.request||'').trim(), done=(j.done||'').trim();
   var work = (req?'Requested: '+req:'') + (req&&done?'\n':'') + (done?'Performed: '+done:'');
-  if(!work) work='Labor';
   var M=machines[jobTarget]||machines[0]; if(!M){ M=newMachine(); machines.push(M); }
-  var parts=num(j.tools), labor=num(j.total)-parts;
-  if(num(j.rate) && num(j.hoursCharged) && Math.abs(num(j.rate)*num(j.hoursCharged)-labor)<0.01){
-    M.items.push({kind:'labor', desc:work, qty:num(j.hoursCharged), price:num(j.rate)});
-  } else {
-    M.items.push({kind:'labor', desc:work, qty:1, price:Math.round(labor*100)/100});
+  // The diagnostic only comes in when the customer declined. If the repair was done, it's waived and left off.
+  var hasDiag = !!j.declined;
+  if(hasDiag){
+    // Customer declined: the invoice is just the diagnostic fee (or whatever total he saved)
+    M.items.unshift({kind:'diag', desc:(req?'Requested: '+req+'\n':'')+(j.diag||'').trim(), qty:1,
+      price: j.declined ? (num(j.diagFee) || num(j.total)) : num(j.diagFee), declined:!!j.declined});
   }
-  if(parts) M.items.push({kind:'part', desc:'Parts & supplies', partNo:'', qty:1, price:parts});
+  if(!j.declined){
+    if(!work) work='Labor';
+    var parts=num(j.tools), labor=num(j.total)-parts;
+    if(work || labor){
+      if(num(j.rate) && num(j.hoursCharged) && Math.abs(num(j.rate)*num(j.hoursCharged)-labor)<0.01){
+        M.items.push({kind:'labor', desc:work||'Labor', qty:num(j.hoursCharged), price:num(j.rate)});
+      } else {
+        M.items.push({kind:'labor', desc:work||'Labor', qty:1, price:Math.round(labor*100)/100});
+      }
+    }
+    if(parts) M.items.push({kind:'part', desc:'Parts & supplies', partNo:'', qty:1, price:parts});
+  }
   if(!$('cName').value && j.customer) $('cName').value=j.customer;
   if(!$('cCompany').value && j.company) $('cCompany').value=j.company;
   if(!$('cPhone').value && j.phone) $('cPhone').value=j.phone;
@@ -669,6 +699,15 @@ function paperHTML(inv){
   var headline = ms.length ? [m.title, m.serial?'S/N: '+m.serial:''].filter(Boolean).map(esc).join(' | ')
     : (sl.length===1 ? [saleTitle(sl[0]), sl[0].serial?'S/N: '+sl[0].serial:''].filter(Boolean).map(esc).join(' | ') : '');
   function itemRow(i){
+    if(i.kind==='diag'){
+      if(!i.declined) return '';
+      var lines = String(i.desc||'').split('\n').filter(function(l){return l.trim();});
+      var req = lines.length && /^requested:/i.test(lines[0]) ? lines.shift() : '';
+      var dd = (req?'<div><b>Requested:</b> '+esc(req.replace(/^requested:\s*/i,''))+'</div>':'')+
+        '<div style="'+(req?'margin-top:6px':'')+'"><b>Diagnostic:</b> '+esc(lines.join(' ')||'Machine inspected')+'</div>'+
+        '<div style="margin-top:6px"><b>Customer declined repair.</b></div>';
+      return '<tr><td>'+dd+'</td><td class="n">1</td><td class="n">'+m2(num(i.price))+'</td><td class="n">'+m2(itemAmt(i))+'</td></tr>';
+    }
     var raw = i.kind==='part' && i.partNo ? i.partNo+' | '+i.desc : fixDesc(i.desc);
     var d = raw.split('\n').map(function(line,n){
       var m=/^(requested|performed):\s*(.*)$/i.exec(line);

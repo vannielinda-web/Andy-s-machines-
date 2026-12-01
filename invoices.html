@@ -380,6 +380,8 @@ function fixDesc(d){
   var m=/^([\s\S]*?)\s*\(requested:\s*([\s\S]*)\)\s*$/i.exec(d||'');
   return m ? 'Requested: '+m[2].trim()+'\nPerformed: '+m[1].trim() : (d||'');
 }
+// A machine whose only charge is a declined diagnostic (no repair done)
+function diagOnly(m){ var it=(m.items||[]).filter(function(i){ return i.kind!=='diag' || i.declined; }); return it.length>0 && it.every(function(i){ return i.kind==='diag'; }); }
 function allItems(inv){ var a=[]; machinesOf(inv).forEach(function(m){ a=a.concat(m.items||[]); }); return a; }
 // A diagnostic line only costs money when the customer declined the repair. If the repair was done, the fee is waived.
 function itemAmt(i){ return i.kind==='diag' ? (i.declined ? num(i.price) : 0) : num(i.qty)*num(i.price); }
@@ -698,6 +700,7 @@ function paperHTML(inv){
   var contact = [biz.email, biz.phone].filter(Boolean).map(esc).join(' | ');
   var headline = ms.length ? [m.title, m.serial?'S/N: '+m.serial:''].filter(Boolean).map(esc).join(' | ')
     : (sl.length===1 ? [saleTitle(sl[0]), sl[0].serial?'S/N: '+sl[0].serial:''].filter(Boolean).map(esc).join(' | ') : '');
+  var nDiag=ms.filter(diagOnly).length, nRep=ms.length-nDiag;
   function itemRow(i){
     if(i.kind==='diag'){
       if(!i.declined) return '';
@@ -718,7 +721,7 @@ function paperHTML(inv){
   }
   var rows = multi
     ? ms.map(function(mm,k){
-        var lbl='Repair';
+        var lbl=diagOnly(mm)?'Diagnostic':'Repair';
         var head=[lbl+': '+(mm.title||''), mm.serial?'S/N: '+mm.serial:'', mm.hours?'Hours / mileage: '+mm.hours:''].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
         return '<tr class="msec'+(k===0?' first':'')+'"><td colspan="4">'+head+'</td></tr>'+(mm.items||[]).map(itemRow).join('')+
           '<tr class="msub"><td colspan="3" class="n">'+lbl+' subtotal</td><td class="n">'+m2(itemsSum(mm.items))+'</td></tr>';
@@ -740,7 +743,7 @@ function paperHTML(inv){
     '</div>'+
     '<hr class="p-rule">'+
     (!multi && headline?'<div class="p-mach">'+headline+'</div>':'')+
-    (multi?'<div class="p-mach">'+[ms.length?ms.length+' repair'+(ms.length>1?'s':''):'', sl.length?sl.length+' sale'+(sl.length>1?'s':''):''].filter(Boolean).join(' · ')+'</div>':'')+
+    (multi?'<div class="p-mach">'+[nRep?nRep+' repair'+(nRep>1?'s':''):'', nDiag?nDiag+' diagnostic'+(nDiag>1?'s':''):'', sl.length?sl.length+' sale'+(sl.length>1?'s':''):''].filter(Boolean).join(' · ')+'</div>':'')+
     (!multi && m.hours?'<div class="p-sub">Hours / mileage: '+esc(m.hours)+'</div>':'')+
     '<hr class="p-thin">'+
     '<div class="p-cols">'+

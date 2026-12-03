@@ -105,6 +105,8 @@ button{cursor:pointer}
 .po.on.F1{background:#dbeafe;border-color:#93c5fd;color:#1e40af}
 .po.on.F2{background:#ede9fe;border-color:#c4b5fd;color:#5b21b6}
 .po.on.CL{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.cg{grid-template-columns:1fr 1fr}
+.po.on.CN{background:#dcfce7;border-color:#86efac;color:#166534}
 .calc{margin-top:10px;background:#f8fafc;border:1.5px solid var(--line);border-radius:9px;padding:11px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
 .calc .p{font-size:20px;font-weight:700;color:var(--navy)}
 .btns{display:flex;gap:8px;margin-top:16px}
@@ -168,6 +170,11 @@ button{cursor:pointer}
     <div class="two">
       <div><label for="fBrand">Brand</label><input class="field" id="fBrand" list="brandList" autocomplete="off"></div>
       <div><label for="fModel">Model</label><input class="field" id="fModel" list="modelList" autocomplete="off"></div>
+    </div>
+    <label>Condition</label>
+    <div class="pg cg" id="condGroup">
+      <button type="button" class="po CN" data-c="used">Used</button>
+      <button type="button" class="po CN" data-c="new">New</button>
     </div>
     <datalist id="brandList"></datalist>
     <datalist id="modelList"></datalist>
@@ -556,6 +563,13 @@ function updateCalc(){
   if(sale===''){ $('profitRow').style.display='none'; }
   else { var p = num(sale)-cost; $('profitRow').style.display=''; $('calcVal').textContent=money(p); $('calcVal').className='p '+(p<0?'loss':'gain'); }
 }
+var curCond = 'used';
+function paintCond(){
+  Array.prototype.forEach.call($('condGroup').children,function(b){
+    var on = b.dataset.c===curCond;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
 function paintPl(){
   Array.prototype.forEach.call($('plGroup').children,function(b){
     var on = curPl.indexOf(b.dataset.pl)>=0;
@@ -577,6 +591,7 @@ function openItem(id){
   $('fGot').value = i.got || (id?'':today());
   $('fSold').value = i.sold||''; $('fNotes').value = i.notes||'';
   curPl = (i.pl||[]).slice(); paintPl();
+  curCond = i.cond==='new' ? 'new' : 'used'; paintCond();
   formPhotos = []; removedPhotos = []; newItemId = id ? null : ITEMS.doc().id; paintPhotos();
   if(id){
     var want = id;
@@ -592,6 +607,10 @@ function openItem(id){
 }
 function closeItem(){ $('itemBg').classList.remove('open'); }
 
+$('condGroup').onclick = function(e){
+  var b = e.target.closest('[data-c]'); if(!b) return;
+  curCond = b.dataset.c; paintCond();
+};
 $('plGroup').onclick = function(e){
   var b = e.target.closest('[data-pl]'); if(!b) return;
   var k = b.dataset.pl, at = curPl.indexOf(k);
@@ -605,7 +624,7 @@ $('saveBtn').onclick = function(){
   var sale = $('fSale').value;
   var prev = editId ? items.find(function(x){return x.id===editId;}) : null;
   var data = {
-    cat:$('fCat').value, brand:brand, model:model, origin:$('fOrigin').value.trim(),
+    cat:$('fCat').value, brand:brand, model:model, cond:curCond, origin:$('fOrigin').value.trim(),
     pl: ['F1','F2','CL'].filter(function(k){ return curPl.indexOf(k)>=0; }),
     buy: $('fBuy').value===''?null:num($('fBuy').value),
     parts: $('fParts').value===''?null:num($('fParts').value),

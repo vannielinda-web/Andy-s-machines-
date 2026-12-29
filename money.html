@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Bobshop">
+<meta name="apple-mobile-web-app-title" content="Statewide Equipment">
 <meta name="theme-color" content="#1e3a5f">
 <link rel="manifest" href="ledger-manifest.json">
 <link rel="icon" href="ledger-icon-192.png">
 <link rel="apple-touch-icon" href="ledger-icon-192.png">
-<title>Bobshop</title>
+<title>Statewide Equipment</title>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 <style>
@@ -30,7 +30,7 @@ button{cursor:pointer}
 .hdr h1{font-size:18px;font-weight:700}
 .hdr p{font-size:11px;opacity:.65;margin-top:2px}
 .hdr-btn.add{background:#fff;color:var(--navy)}
-.hdr-btn{background:rgba(255,255,255,.15);border:none;color:#fff;font-size:12px;font-weight:600;padding:8px 11px;border-radius:8px}
+.hdr-btn{white-space:nowrap;background:rgba(255,255,255,.15);border:none;color:#fff;font-size:12px;font-weight:600;padding:8px 11px;border-radius:8px}
 .sync{text-align:center;padding:6px;font-size:12px;font-weight:600;background:var(--gainbg);color:var(--gain)}
 .sync.saving{background:#fef9c3;color:#854d0e}
 .sync.error{background:var(--lossbg);color:var(--loss)}
@@ -52,6 +52,11 @@ button{cursor:pointer}
 .search{width:100%;padding:10px 12px 10px 36px;border:1.5px solid var(--line);border-radius:9px;background:#fff;font-size:15px;outline:none}
 .search:focus{border-color:var(--navy)}
 
+.sortbar{display:none;align-items:center;gap:6px;padding:0 12px 8px;font-size:12px;color:var(--muted);font-weight:600}
+.sortbar.show{display:flex}
+.so{flex:1;padding:9px 4px;border:1.5px solid var(--line);border-radius:9px;background:#fff;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.so.on{background:var(--gain);border-color:var(--gain);color:#fff}
+.byprice .money .s{font-size:14px;font-weight:700;color:var(--ink)}
 .list{padding:2px 12px}
 .shd{display:flex;align-items:center;justify-content:space-between;padding:7px 11px;border-radius:9px;margin:12px 0 6px;color:#fff;font-size:13px;font-weight:600}
 .shd span{opacity:.9;font-weight:500}
@@ -141,7 +146,7 @@ button{cursor:pointer}
 <body>
 
 <div class="hdr">
-  <div><h1>💰 Bobshop</h1><p id="sync-sub">Tap a machine to edit</p></div>
+  <div><h1>💰 Statewide Equipment</h1><p id="sync-sub">Tap a machine to edit</p></div>
   <div style="display:flex;gap:6px"><button class="hdr-btn" id="catBtn">📂 Categories</button><button class="hdr-btn add" id="addBtn" aria-label="Add machine">+ Add</button></div>
 </div>
 <div class="sync" id="sync">☁️ Connecting…</div>
@@ -155,6 +160,7 @@ button{cursor:pointer}
 <div class="sticky">
   <div class="ftabs" id="tabs"></div>
   <div class="sw"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input class="search" id="q" type="search" placeholder="Search brand, model, origin…" aria-label="Search"></div>
+  <div class="sortbar" id="sortbar" role="group" aria-label="Sort sold machines"></div>
 </div>
 
 <div class="list" id="list"><div class="empty">☁️ Loading…</div></div>
@@ -485,7 +491,33 @@ function card(i, showCat){
     '</div></button>';
 }
 
+// ---------- Sold tab sorting ----------
+// 'cat' = grouped by category; 'date' / 'price' = one list. Tapping the active one flips the order.
+var soldSort = 'cat', soldDesc = true;
+try{
+  var sv = (localStorage.getItem('soldSort')||'').split(':');
+  if(['cat','date','price'].indexOf(sv[0])>=0){ soldSort = sv[0]; soldDesc = sv[1]!=='asc'; }
+}catch(e){}
+function renderSort(){
+  $('sortbar').classList.toggle('show', tab==='sold');
+  $('list').classList.toggle('byprice', tab==='sold' && soldSort==='price');
+  var lab = {cat:'Category', date:'Date', price:'Price'};
+  if(soldSort==='date') lab.date = soldDesc ? 'Newest ↓' : 'Oldest ↑';
+  if(soldSort==='price') lab.price = soldDesc ? 'Highest $ ↓' : 'Lowest $ ↑';
+  $('sortbar').innerHTML = 'Sort' + ['cat','date','price'].map(function(k){
+    return '<button class="so'+(soldSort===k?' on':'')+'" data-s="'+k+'" aria-pressed="'+(soldSort===k)+'">'+lab[k]+'</button>';
+  }).join('');
+}
+function soldCompare(a,b){
+  var dir = soldSort==='cat' || soldDesc ? 1 : -1;
+  var byDate = (b.sold||'').localeCompare(a.sold||'') || (b.created||0)-(a.created||0);
+  if(soldSort==='price') return dir*(num(b.sale)-num(a.sale)) || byDate;
+  if(!a.sold !== !b.sold) return a.sold ? -1 : 1;   // machines with no sold date go last
+  return dir*byDate;
+}
+
 function render(){
+  renderSort();
   var sold = items.filter(isSold), stock = items.filter(function(i){return !isSold(i);});
   var tp = sold.reduce(function(a,i){return a+profitOf(i);},0);
   $('tProfit').textContent = money(tp);
@@ -501,7 +533,7 @@ function render(){
     if(q && (nameOf(i)+' '+(i.origin||'')+' '+(i.notes||'')).toLowerCase().indexOf(q)<0) return false;
     return true;
   }).sort(function(a,b){
-    if(tab==='sold') return (b.sold||'').localeCompare(a.sold||'') || (b.created||0)-(a.created||0);
+    if(tab==='sold') return soldCompare(a,b);
     return (b.got||'').localeCompare(a.got||'') || (b.created||0)-(a.created||0);
   });
 
@@ -520,6 +552,8 @@ function render(){
   }
 
   if(tab!=='all' && tab!=='sold'){ $('list').innerHTML = list.map(function(i){return card(i,false);}).join('') + foot; return; }
+
+  if(tab==='sold' && soldSort!=='cat'){ $('list').innerHTML = list.map(function(i){return card(i,true);}).join('') + foot; return; }
 
   var html = '', known = {};
   cats.forEach(function(c,k){
@@ -981,7 +1015,7 @@ $('exportBtn').onclick = function(){
   var csv = rows.map(function(r){ return r.map(function(v){ v = v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(','); }).join('\n');
   var a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-  a.download = 'bobshop-'+today()+'.csv';
+  a.download = 'statewide-equipment-'+today()+'.csv';
   document.body.appendChild(a); a.click(); a.remove();
 };
 
@@ -989,6 +1023,13 @@ $('exportBtn').onclick = function(){
 $('tabs').onclick = function(e){
   var t = e.target.closest('[data-t]'); if(!t) return;
   tab = t.dataset.t; renderTabs(); render();
+};
+$('sortbar').onclick = function(e){
+  var b = e.target.closest('[data-s]'); if(!b) return;
+  var k = b.dataset.s;
+  if(k===soldSort) soldDesc = !soldDesc; else { soldSort = k; soldDesc = true; }
+  try{ localStorage.setItem('soldSort', soldSort+':'+(soldDesc?'desc':'asc')); }catch(err){}
+  render();
 };
 $('q').oninput = render;
 $('list').onclick = function(e){
